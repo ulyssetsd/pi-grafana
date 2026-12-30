@@ -24,6 +24,9 @@ spec:
             secretKeyRef:
               name: grafana-admin
               key: admin-password
+        # Compressing the pages took up to 270 MiB at an opening, and Grafana was killed at its 512 MiB limit
+        - name: GF_SERVER_ENABLE_GZIP
+          value: "false"
         resources:
           requests:
             cpu: 100m
