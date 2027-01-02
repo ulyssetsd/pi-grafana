@@ -30,8 +30,8 @@ configMapGenerator:
 - name: vigie-src
   namespace: monitoring
   files:
-  - vigie/192.png
-  - vigie/512.png
+  - vigie/192.png.txt
+  - vigie/512.png.txt
   - vigie/app.js
   - vigie/app.webmanifest
   - vigie/index.html

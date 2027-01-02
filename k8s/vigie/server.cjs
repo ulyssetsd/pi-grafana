@@ -121,7 +121,7 @@ http.createServer(async(req,res)=>{
     if(!req.url.startsWith('/vigie/'))return reply(404,false)
     const path=req.url.split('?')[0].slice(7)
     if(Object.hasOwn(assets,path)){
-      res.writeHead(200,{'Content-Type':assets[path]});return res.end(fs.readFileSync('/src/'+(path||'index.html')))
+      res.writeHead(200,{'Content-Type':assets[path]});return res.end(path.endsWith('.png')?Buffer.from(fs.readFileSync('/src/'+path+'.txt','utf8'),'base64'):fs.readFileSync('/src/'+(path||'index.html')))
     }
     if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!=='application/json')return reply(403,false)
     const cookie=req.headers.cookie?.split(';').map(x=>x.trim()).filter(x=>/^grafana_session(_expiry)?=/.test(x)).join('; ')
