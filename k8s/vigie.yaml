@@ -1,0 +1,146 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: vigie, namespace: monitoring}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: vigie-apps}
+rules:
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [list]
+- apiGroups: [""]
+  resources: [pods/log]
+  verbs: [get]
+- apiGroups: [""]
+  resources: [pods/eviction]
+  verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: vigie-apps, namespace: media}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: vigie-apps}
+subjects:
+- {kind: ServiceAccount, name: vigie, namespace: monitoring}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: vigie-apps, namespace: apartment-watch}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: vigie-apps}
+subjects:
+- {kind: ServiceAccount, name: vigie, namespace: monitoring}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: vigie-apps, namespace: sebastien-haikus}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: vigie-apps}
+subjects:
+- {kind: ServiceAccount, name: vigie, namespace: monitoring}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: vigie-data, namespace: monitoring}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: vigie-exporters, namespace: monitoring}
+spec:
+  clusterIP: None
+  selector: {app: node-exporter}
+  ports:
+  - {port: 9100, targetPort: 9100}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: vigie, namespace: monitoring}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: vigie}
+  template:
+    metadata:
+      labels: {app: vigie}
+    spec:
+      serviceAccountName: vigie
+      nodeSelector: {kubernetes.io/hostname: pi5}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+      - name: dependencies
+        image: node:24-alpine
+        workingDir: /work
+        command: [sh, -ec, "cp /src/package*.json . && npm ci --cache=/work/cache --ignore-scripts --no-audit --no-fund"]
+        securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+        resources:
+          requests: {memory: 32Mi, cpu: 20m}
+          limits: {memory: 192Mi, cpu: 400m}
+        volumeMounts:
+        - {name: source, mountPath: /src, readOnly: true}
+        - {name: work, mountPath: /work}
+      containers:
+      - name: vigie
+        image: node:24-alpine
+        command: [node, /src/server.cjs]
+        env:
+        - {name: NODE_PATH, value: /work/node_modules}
+        - name: GRAFANA_TOKEN
+          valueFrom:
+            secretKeyRef: {name: vigie-alerts, key: token}
+        securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+        ports: [{containerPort: 8080}]
+        readinessProbe:
+          httpGet: {port: 8080, path: /health}
+          periodSeconds: 4
+        resources:
+          requests: {memory: 64Mi, cpu: 20m}
+          limits: {memory: 192Mi, cpu: 300m}
+        volumeMounts:
+        - {name: source, mountPath: /src, readOnly: true}
+        - {name: work, mountPath: /work, readOnly: true}
+        - {name: data, mountPath: /data}
+      volumes:
+      - name: source
+        configMap: {name: vigie-src}
+      - name: work
+        emptyDir: {}
+      - name: data
+        persistentVolumeClaim: {claimName: vigie-data}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: vigie, namespace: monitoring}
+spec:
+  selector: {app: vigie}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vigie
+  namespace: monitoring
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: kube-system-local-network-only@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+  - hosts: [grafana.ulyssetassidis.fr]
+    secretName: grafana-tls
+  rules:
+  - host: grafana.ulyssetassidis.fr
+    http:
+      paths:
+      - path: /vigie
+        pathType: Prefix
+        backend:
+          service:
+            name: vigie
+            port: {number: 8080}
