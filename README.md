@@ -109,3 +109,17 @@ All pod logs, system logs, JSON parsing, 7-day retention
 - Grafana: 5GB persistent volume
 - Prometheus: 90 days retention / 10GB limit
 - Loki: 10GB storage / 7-day retention
+
+## Vigie
+
+Open [Vigie](https://grafana.ulyssetassidis.fr/vigie/) over LAN or WireGuard with a Grafana server administrator session. Install from the browser menu. Enable notifications in Alertes on each device. Enabling sends a test. To remove an enrolled phone, disable notifications on it before removing the app. A browser subscription remains active after Grafana logout.
+
+The monitoring namespace needs the Secret `vigie-alerts` with key `token` from a dedicated Grafana Viewer service account. Rotate the token in Grafana and the Secret, then restart Vigie. The single replica keeps VAPID keys, browser subscriptions, queued messages and up to 90 days of incident history on `vigie-data`. Protect this volume as sensitive data. Losing the keys requires resetting the site's push permissions and enrolling devices again.
+
+Vigie polls Grafana Alertmanager every 20 seconds and samples both node exporters every 15 seconds. Push delivery needs outbound internet. An outage of the Pi itself can prevent delivery. A newly enrolled device will see ongoing alerts in the app and receive future transitions. The application allows confirmed eviction of selected ReplicaSet pods. RoleBindings grant pod listing, log reads and eviction in media, apartment-watch and sebastien-haikus. The server applies the narrower restart list in `k8s/vigie/server.cjs`.
+
+Run the notification simulation with the deployed Node dependencies and an isolated in-memory database.
+
+```sh
+kubectl -n monitoring exec -i deploy/vigie -c vigie -- node - /src/server.cjs < tests/vigie.cjs
+```
