@@ -22,3 +22,7 @@ configMapGenerator:
   namespace: monitoring
   files:
   - pi-node-containers.json=dashboards/pi-node-containers.json
+- name: grafana-alerting
+  namespace: monitoring
+  files:
+  - pi5-fan.yaml=alerting/pi5-fan.yaml

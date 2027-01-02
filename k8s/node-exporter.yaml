@@ -89,6 +89,8 @@ metadata:
     prometheus.io/port: "9100"
 spec:
   type: ClusterIP
+  # Prometheus runs on pi5 with its local PV. Keep the raspberry-pi target on that node.
+  internalTrafficPolicy: Local
   selector:
     app: node-exporter
   ports:

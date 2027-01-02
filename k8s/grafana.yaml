@@ -35,6 +35,9 @@ spec:
             cpu: 500m
             memory: 512Mi
         volumeMounts:
+        - name: grafana-alerting
+          mountPath: /etc/grafana/provisioning/alerting
+          readOnly: true
         - name: grafana-data
           mountPath: /var/lib/grafana
         - name: grafana-provisioning
@@ -44,6 +47,9 @@ spec:
         - name: grafana-dashboards
           mountPath: /etc/grafana/dashboards
       volumes:
+      - name: grafana-alerting
+        configMap:
+          name: grafana-alerting
       - name: grafana-data
         persistentVolumeClaim:
           claimName: grafana-data

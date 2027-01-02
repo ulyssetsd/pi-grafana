@@ -1,0 +1,51 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: Refroidissement
+    folder: Raspberry Pi
+    interval: 30s
+    rules:
+      - uid: pi5-fan-failure
+        title: Ventilateur du Pi 5 au ralenti ou bloqué
+        condition: B
+        for: 2m
+        noDataState: NoData
+        execErrState: Error
+        labels:
+          node: pi5
+          severity: warning
+        annotations:
+          summary: Le ventilateur du Pi 5 tourne trop lentement depuis 2 minutes.
+          description: >-
+            Vérifier le ventilateur, son câble et la température CPU.
+            Seuils aux paliers 1 à 4 en tr/min — 2 000, 3 000, 4 000 et 4 000.
+            A indique la marge en tr/min par rapport au seuil. Le palier 0 autorise l'arrêt.
+        data:
+          - refId: A
+            datasourceUid: PBFA97CFB590B2093
+            relativeTimeRange: {from: 300, to: 0}
+            model:
+              refId: A
+              datasource: {type: prometheus, uid: PBFA97CFB590B2093}
+              instant: true
+              range: false
+              expr: |
+                max(node_hwmon_fan_rpm{job="raspberry-pi",chip="platform_cooling_fan",sensor="fan1"})
+                - (
+                  clamp_max(1000 + 1000 * max(node_cooling_device_cur_state{job="raspberry-pi",type="pwm-fan"}), 4000)
+                  * (max(node_cooling_device_cur_state{job="raspberry-pi",type="pwm-fan"}) > bool 0)
+                )
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange: {from: 0, to: 0}
+            model:
+              refId: B
+              datasource: {type: __expr__, uid: __expr__}
+              type: threshold
+              expression: A
+              conditions:
+                - type: query
+                  evaluator: {type: lt, params: [0]}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {type: last, params: []}
